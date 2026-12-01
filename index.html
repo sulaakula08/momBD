@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Эльдана, 41</title>
+  <meta name="theme-color" content="#0e2427">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Golos+Text:wght@400;500;600&family=Caveat:wght@500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css?v=13">
+</head>
+<body class="gating">
+  <canvas id="sky" aria-hidden="true"></canvas>
+  <canvas id="fx" aria-hidden="true"></canvas>
+
+  <header class="topbar">
+    <nav class="progress" id="progress" aria-label="Шаги"></nav>
+    <div class="bar-row">
+      <div class="mini" id="mini" hidden>
+        <button class="ic" id="miniToggle" aria-label="Пауза" data-icon="pause"></button>
+        <div class="mini-meta"><span class="mini-title" id="miniTitle"></span><span class="mini-artist" id="miniArtist"></span></div>
+        <button class="ic" id="miniNext" aria-label="Следующая песня" data-icon="next"></button>
+      </div>
+      <button class="ic sound" id="soundBtn" aria-label="Выключить звук" data-icon="sound"></button>
+    </div>
+  </header>
+
+  <!-- ============ ВСТУПИТЕЛЬНЫЙ ОПРОС ============ -->
+  <div id="gate">
+    <section class="gstep active" data-g="name">
+      <p class="eyebrow">Вопрос 1 из 4</p>
+      <h2>Как зовут нашу именинницу?</h2>
+      <form class="gform"><input id="gName" type="text" autocomplete="off" placeholder="Имя" aria-label="Имя"><button class="btn">Ответить</button></form>
+      <p class="gmsg" aria-live="polite"></p>
+    </section>
+
+    <section class="gstep" data-g="age">
+      <p class="eyebrow">Вопрос 2 из 4</p>
+      <h2>Сколько вам исполняется?</h2>
+      <form class="gform"><input id="gAge" type="number" inputmode="numeric" placeholder="Возраст" aria-label="Возраст"><button class="btn">Ответить</button></form>
+      <button class="hint-btn" type="button">Подсказка</button>
+      <p class="gmsg" aria-live="polite"></p>
+    </section>
+
+    <section class="gstep" data-g="feel41">
+      <p class="eyebrow">Вопрос 3 из 4</p>
+      <h2>Ощущаете себя на&nbsp;41?</h2>
+      <div class="yn">
+        <button class="btn yes runaway" type="button">Да</button>
+        <button class="btn line no" type="button">Нет</button>
+      </div>
+      <p class="gmsg" aria-live="polite"></p>
+    </section>
+
+    <section class="gstep" data-g="feelAge">
+      <p class="eyebrow">Вопрос 4 из 4</p>
+      <h2>А на сколько вы себя ощущаете?</h2>
+      <form class="gform"><input id="gFeel" type="number" inputmode="numeric" placeholder="Лет" aria-label="Ощущаемый возраст"><button class="btn">Ответить</button></form>
+      <p class="gmsg" aria-live="polite"></p>
+    </section>
+
+    <section class="gstep" data-g="loading">
+      <p class="eyebrow">Подождите</p>
+      <h2>Анализируем ответы</h2>
+      <div class="meter-num"><span id="loadPct">0</span><small>%</small></div>
+      <div class="bar"><i id="loadBar"></i></div>
+      <ul class="load-log" id="loadLog"></ul>
+    </section>
+
+    <section class="gstep" data-g="photo">
+      <p class="eyebrow">Найдено совпадение</p>
+      <figure class="baby-frame">
+        <img id="babyImg" alt="Фото из детства">
+        <div class="scanline"></div>
+        <figcaption>г. Аркалык, около годика</figcaption>
+      </figure>
+      <h2>Это вы?</h2>
+      <div class="yn">
+        <button class="btn yes grow" type="button">Да</button>
+        <button class="btn line no shrink" type="button">Нет</button>
+      </div>
+      <p class="gmsg" aria-live="polite"></p>
+    </section>
+
+    <section class="gstep party" data-g="party">
+      <div class="balloons" id="balloons" aria-hidden="true"></div>
+      <div class="party-photo"><img id="babyImg2" alt=""></div>
+      <span class="orn" aria-hidden="true"></span>
+      <h1 class="party-title" id="partyTitle"></h1>
+      <p class="party-sub">Это ещё не всё. Дальше подарок.</p>
+      <button class="btn party-next" id="partyNext">Открыть подарок <span data-icon="arrow"></span></button>
+    </section>
+  </div>
+
+  <!-- ============ ОСНОВНАЯ ЧАСТЬ ============ -->
+  <main id="stage">
+
+    <section class="scene active" data-scene="music">
+      <p class="eyebrow">Перед началом</p>
+      <h2>Выбери музыку</h2>
+      <p class="lead">Песня будет играть, пока ты смотришь подарок. Переключить или поставить на паузу можно вверху экрана.</p>
+      <ol class="tracks" id="tracks"></ol>
+      <button class="text-btn" id="noMusic" type="button">Без музыки</button>
+    </section>
+
+    <section class="scene center" data-scene="intro">
+      <div class="envelope" id="envelope" role="button" tabindex="0" aria-label="Открыть конверт">
+        <div class="env-back"></div>
+        <div class="env-letter">
+          <span class="env-to">для</span>
+          <span class="env-name">мамы</span>
+        </div>
+        <div class="env-front"></div>
+        <div class="env-flap"></div>
+        <div class="env-seal">М</div>
+      </div>
+      <p class="hint" id="envHint">Нажми на конверт</p>
+      <div class="intro-text" id="introText">
+        <h1><span data-bind="callName"></span>,<br>сегодня твой день</h1>
+        <p>Я приготовил для тебя маленькое путешествие. Четыре остановки. Не торопись.</p>
+      </div>
+    </section>
+
+    <section class="scene" data-scene="cake">
+      <p class="eyebrow">Остановка 1 из 4</p>
+      <h2>Загадай желание</h2>
+      <p class="lead" id="cakeLead">Задуй свечи: подуй в микрофон телефона или нажимай на огоньки.</p>
+      <div class="cake-wrap">
+        <div class="candles" id="candles"></div>
+        <div class="cake">
+          <div class="tier top"><div class="icing"></div><div class="pattern"></div></div>
+          <div class="tier bottom"><div class="icing"></div><div class="pattern"></div></div>
+          <div class="plate"></div>
+        </div>
+      </div>
+      <div class="row">
+        <button class="btn line" id="micBtn"><span data-icon="mic"></span>Задуть по-настоящему</button>
+      </div>
+      <div class="meter" id="meter"><i></i></div>
+      <p class="wish" id="wish">Желание принято. Оно обязательно сбудется.</p>
+    </section>
+
+    <section class="scene" data-scene="quiz">
+      <p class="eyebrow">Остановка 2 из 4</p>
+      <h2>Маленький тест</h2>
+      <p class="lead">Насколько хорошо ты знаешь свою семью?</p>
+      <div class="quiz" id="quiz"></div>
+    </section>
+
+    <section class="scene" data-scene="letter">
+      <p class="eyebrow">Остановка 3 из 4</p>
+      <h2>Письмо</h2>
+      <div class="paper" id="paper">
+        <div class="letter" id="letter"></div>
+        <p class="sign" id="sign"><span data-bind="signature"></span><br><span data-bind="from"></span></p>
+      </div>
+      <p class="hint" id="letterHint">Нажми на письмо, чтобы показать его сразу</p>
+    </section>
+
+    <section class="scene" data-scene="film">
+      <p class="eyebrow">Остановка 4 из 4</p>
+      <h2>Фильм о тебе</h2>
+      <p class="lead">Сделай звук погромче. Видео идёт под песню «Мама, милая».</p>
+      <button class="film-cover" id="filmCover" type="button" aria-label="Смотреть фильм">
+        <img id="filmCoverImg" alt="">
+        <span class="film-play" data-icon="play"></span>
+      </button>
+      <button class="btn" id="filmStart" type="button">Смотреть</button>
+    </section>
+
+    <section class="scene center" data-scene="finale">
+      <span class="orn" aria-hidden="true"></span>
+      <div class="big-age" data-bind="age"></div>
+      <h1 class="finale-title">С днём рождения,<br><span data-bind="callNameLower"></span>!</h1>
+      <p class="lead">Пусть этот год будет самым счастливым. Я рядом. Всегда.</p>
+      <div class="row">
+        <button class="btn" id="fireBtn">Ещё салют</button>
+        <button class="btn line" id="restartBtn">Сначала</button>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Плеер фильма на весь экран -->
+  <div class="film" id="film" hidden>
+    <div class="film-layer" id="filmA"></div>
+    <div class="film-layer" id="filmB"></div>
+    <div class="film-bar"><i id="filmBar"></i></div>
+    <button class="ic film-close" id="filmClose" aria-label="Закрыть фильм" data-icon="close"></button>
+    <div class="film-paused" id="filmPaused" data-icon="play"></div>
+    <div class="film-outro" id="filmOutro">
+      <span class="orn" aria-hidden="true"></span>
+      <h1 id="filmOutroText"></h1>
+      <div class="row film-outro-actions">
+        <button class="btn" id="filmNext">Дальше</button>
+        <button class="btn line" id="filmAgain">Посмотреть ещё раз</button>
+      </div>
+    </div>
+  </div>
+
+  <button class="next" id="nextBtn">Дальше <span data-icon="arrow"></span></button>
+
+  <script src="config.js?v=13"></script>
+  <script src="app.js?v=13"></script>
+</body>
+</html>

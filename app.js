@@ -1,0 +1,693 @@
+(() => {
+  const C = window.BD;
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+
+  // ---------- иконки (линейные, без эмодзи) ----------
+  const ICONS = {
+    play: '<svg viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg>',
+    pause: '<svg viewBox="0 0 24 24"><rect x="6.5" y="5.5" width="3.6" height="13" rx="1" fill="currentColor"/><rect x="13.9" y="5.5" width="3.6" height="13" rx="1" fill="currentColor"/></svg>',
+    next: '<svg viewBox="0 0 24 24"><path d="M5.5 6v12l9-6z M16 6h2.5v12H16z" fill="currentColor"/></svg>',
+    close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+    sound: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>',
+    mute: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>',
+    mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5"/></svg>',
+    arrow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>'
+  };
+  // орнамент «қошқар мүйіз»: два завитка навстречу друг другу
+  const ORN = '<svg viewBox="0 0 132 22" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M2 11h36"/><path d="M94 11h36"/><path d="M66 18c0-7-5-11-11-11-5 0-8 3-8 7 0 3 2 5 5 5 3 0 4-2 4-4"/><path d="M66 18c0-7 5-11 11-11 5 0 8 3 8 7 0 3-2 5-5 5-3 0-4-2-4-4"/><path d="M66 18v3"/><circle cx="42" cy="11" r="1.4" fill="currentColor"/><circle cx="90" cy="11" r="1.4" fill="currentColor"/></svg>';
+  const icon = (el, name) => (el.innerHTML = ICONS[name]);
+  $$("[data-icon]").forEach(el => icon(el, el.dataset.icon));
+  $$(".orn").forEach(el => (el.innerHTML = ORN));
+
+  // ---------- текст из конфига ----------
+  const binds = { ...C, callNameLower: C.callName.toLowerCase(), initial: C.name[0] };
+  $$("[data-bind]").forEach(el => (el.textContent = binds[el.dataset.bind]));
+  document.title = `${C.name}, ${C.age}`;
+
+  // =========================================================
+  //  ЗВУК
+  // =========================================================
+  let actx, master, reverb, muted = false;
+  function audio() {
+    if (!actx) {
+      actx = new (window.AudioContext || window.webkitAudioContext)();
+      master = actx.createGain();
+      master.gain.value = muted ? 0 : 0.9;
+      master.connect(actx.destination);
+      // мягкое эхо зала из сгенерированного импульса
+      reverb = actx.createConvolver();
+      const len = actx.sampleRate * 2.6, ir = actx.createBuffer(2, len, actx.sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const d = ir.getChannelData(ch);
+        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2);
+      }
+      reverb.buffer = ir;
+      const wet = actx.createGain(); wet.gain.value = 0.32;
+      reverb.connect(wet).connect(master);
+    }
+    if (actx.state === "suspended") actx.resume();
+    return actx;
+  }
+
+  // фортепиано: несколько обертонов с быстрой атакой и мягким затуханием
+  function piano(f, t, dur, vol) {
+    const a = audio();
+    const out = a.createGain(), lp = a.createBiquadFilter();
+    lp.type = "lowpass"; lp.frequency.value = Math.min(5200, f * 7); lp.Q.value = 0.3;
+    out.gain.setValueAtTime(0, t);
+    out.gain.linearRampToValueAtTime(vol, t + 0.008);
+    out.gain.exponentialRampToValueAtTime(vol * 0.35, t + 0.35);
+    out.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    [[1, 1, "triangle"], [2, .32, "sine"], [3, .12, "sine"], [4, .05, "sine"]].forEach(([m, g, type]) => {
+      const o = a.createOscillator(), og = a.createGain();
+      o.type = type; o.frequency.value = f * m; o.detune.value = rand(-3, 3);
+      og.gain.value = g; o.connect(og).connect(lp);
+      o.start(t); o.stop(t + dur + 0.1);
+    });
+    lp.connect(out); out.connect(master); out.connect(reverb);
+  }
+  function puff() {
+    const a = audio(), len = a.sampleRate * 0.3, buf = a.createBuffer(1, len, a.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.sin(Math.PI * i / len) ** 2;
+    const s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+    f.type = "bandpass"; f.frequency.value = 700; f.Q.value = .7; g.gain.value = 0.12;
+    s.buffer = buf; s.connect(f).connect(g).connect(master); s.start();
+  }
+
+  // «Happy Birthday» в 3/4: мелодия + вальсовый аккомпанемент
+  const F = n => 440 * Math.pow(2, (n - 69) / 12);
+  const M = { G3: 55, A3: 57, B3: 59, C4: 60, D4: 62, E4: 64, F4: 65, G4: 67, A4: 69, B4: 71, C5: 72, D5: 74, E5: 76, F5: 77, G5: 79, C2: 36, F2: 41, G2: 43, C3: 48, F3: 53, Bb3: 58 };
+  const MELODY = [
+    ["G4", -1, .75], ["G4", -.25, .25],
+    ["A4", 0, 1], ["G4", 1, 1], ["C5", 2, 1], ["B4", 3, 2],
+    ["G4", 5, .75], ["G4", 5.75, .25], ["A4", 6, 1], ["G4", 7, 1], ["D5", 8, 1], ["C5", 9, 2],
+    ["G4", 11, .75], ["G4", 11.75, .25], ["G5", 12, 1], ["E5", 13, 1], ["C5", 14, 1], ["B4", 15, 1], ["A4", 16, 1],
+    ["F5", 17, .75], ["F5", 17.75, .25], ["E5", 18, 1], ["C5", 19, 1], ["D5", 20, 1], ["C5", 21, 3]
+  ];
+  const CHORDS = [ // [такт, бас, аккорд]
+    [0, "C3", ["G3", "C4", "E4"]], [3, "G2", ["F3", "B3", "D4"]], [6, "G2", ["F3", "B3", "D4"]], [9, "C3", ["G3", "C4", "E4"]],
+    [12, "C3", ["Bb3", "C4", "E4"]], [15, "F2", ["F3", "A3", "C4"]], [18, "C3", ["G3", "C4", "E4"]], [21, "C2", ["G3", "C4", "E4"]]
+  ];
+  let bdayFile = null;
+  if (C.birthdaySong) fetch(C.birthdaySong, { method: "HEAD" }).then(r => { if (r.ok) bdayFile = new Audio(C.birthdaySong); }).catch(() => {});
+
+  function playBirthdaySong() {
+    duckMusic(16);
+    if (bdayFile) { bdayFile.currentTime = 0; bdayFile.muted = muted; bdayFile.play().catch(() => {}); return; }
+    const a = audio(), beat = 0.52, t0 = a.currentTime + 0.2 + beat;
+    // лёгкое замедление в последнем такте
+    const at = b => t0 + (b <= 18 ? b * beat : 18 * beat + (b - 18) * beat * 1.25);
+    MELODY.forEach(([n, b, d]) => piano(F(M[n]), at(b), Math.max(1.4, d * beat * 2.4), 0.2));
+    CHORDS.forEach(([b, bass, ch], i) => {
+      const last = i === CHORDS.length - 1;
+      piano(F(M[bass]), at(b), last ? 4 : 1.6, 0.14);
+      if (last) ch.forEach((n, k) => piano(F(M[n]), at(b) + k * 0.06, 4, 0.07));
+      else [1, 2].forEach(off => ch.forEach(n => piano(F(M[n]), at(b + off), 0.7, 0.045)));
+    });
+    piano(F(84), at(21) + 0.25, 3.5, 0.05); // искорка сверху на финальном аккорде
+  }
+
+  // =========================================================
+  //  ПЛЕЙЛИСТ
+  // =========================================================
+  const player = new Audio();
+  player.preload = "none";
+  let trackI = -1, duckTimer = null;
+  const tracksEl = $("#tracks");
+  C.playlist.forEach((t, i) => {
+    const li = document.createElement("li");
+    li.innerHTML = `<button class="track" type="button">
+      <span class="track-n">${String(i + 1).padStart(2, "0")}</span>
+      <span class="track-meta"><span class="track-title">${t.title}</span><span class="track-artist">${t.artist}</span></span>
+      <span class="track-state">${ICONS.play}<span class="eq"><i></i><i></i><i></i></span></span>
+    </button>`;
+    $(".track", li).addEventListener("click", () => {
+      if (trackI === i) { togglePlay(); return; }
+      playTrack(i);
+      unlock("music", 300);
+    });
+    tracksEl.appendChild(li);
+  });
+  function playTrack(i) {
+    trackI = i;
+    const t = C.playlist[i];
+    player.src = t.src; player.volume = 1; player.muted = muted;
+    player.play().catch(() => {});
+    $("#mini").hidden = false;
+    $("#miniTitle").textContent = t.title;
+    $("#miniArtist").textContent = t.artist;
+    paintPlayer();
+  }
+  function togglePlay() {
+    if (trackI < 0) return;
+    if (player.paused) player.play().catch(() => {}); else player.pause();
+  }
+  function paintPlayer() {
+    const playing = !player.paused && trackI >= 0;
+    icon($("#miniToggle"), playing ? "pause" : "play");
+    $("#miniToggle").setAttribute("aria-label", playing ? "Пауза" : "Играть");
+    $$(".track", tracksEl).forEach((b, i) => b.classList.toggle("playing", i === trackI && playing));
+  }
+  player.addEventListener("play", paintPlayer);
+  player.addEventListener("pause", paintPlayer);
+  player.addEventListener("ended", () => playTrack((trackI + 1) % C.playlist.length));
+  $("#miniToggle").addEventListener("click", togglePlay);
+  $("#miniNext").addEventListener("click", () => playTrack((trackI + 1) % C.playlist.length));
+  $("#noMusic").addEventListener("click", () => { player.pause(); unlock("music", 0); go(idx + 1); });
+
+  function fadeVolume(to, ms) {
+    const from = player.volume, t0 = performance.now();
+    const step = now => {
+      const k = Math.min(1, (now - t0) / ms);
+      player.volume = from + (to - from) * k;
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }
+  // приглушить плейлист, пока играет «Happy Birthday»
+  function duckMusic(seconds) {
+    if (trackI < 0 || player.paused) return;
+    clearTimeout(duckTimer);
+    fadeVolume(0.12, 600);
+    duckTimer = setTimeout(() => fadeVolume(1, 1500), seconds * 1000);
+  }
+
+  $("#soundBtn").addEventListener("click", () => {
+    muted = !muted;
+    icon($("#soundBtn"), muted ? "mute" : "sound");
+    $("#soundBtn").setAttribute("aria-label", muted ? "Включить звук" : "Выключить звук");
+    if (master) master.gain.value = muted ? 0 : 0.9;
+    player.muted = muted;
+    if (bdayFile) bdayFile.muted = muted;
+    filmAudio.muted = muted;
+  });
+
+  // =========================================================
+  //  ФОН: медленная золотая пыль
+  // =========================================================
+  const sky = $("#sky"), sctx = sky.getContext("2d");
+  const fx = $("#fx"), fctx = fx.getContext("2d");
+  let W, H, DPR, dust = [];
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight;
+    for (const c of [sky, fx]) { c.width = W * DPR; c.height = H * DPR; c.getContext("2d").setTransform(DPR, 0, 0, DPR, 0, 0); }
+    dust = Array.from({ length: Math.round(W * H / 14000) }, () => ({ x: rand(0, W), y: rand(0, H), r: rand(.4, 1.6), v: rand(.05, .25), p: rand(0, 6.28) }));
+  }
+  function drawSky(t) {
+    sctx.clearRect(0, 0, W, H);
+    sctx.fillStyle = "#e8c483";
+    for (const d of dust) {
+      d.y -= d.v; if (d.y < -4) { d.y = H + 4; d.x = rand(0, W); }
+      sctx.globalAlpha = .15 + .35 * Math.abs(Math.sin(d.p + t / 2400));
+      sctx.beginPath(); sctx.arc(d.x + Math.sin(d.p + t / 3000) * 6, d.y, d.r, 0, 6.28); sctx.fill();
+    }
+    sctx.globalAlpha = 1;
+    requestAnimationFrame(drawSky);
+  }
+
+  // =========================================================
+  //  КОНФЕТТИ И САЛЮТ
+  // =========================================================
+  const COLORS = ["#ece2cd", "#e8c483", "#d4a04f", "#d98a74", "#9cc0b4", "#f2e9d8", "#b8574a"];
+  let parts = [], fxRunning = false;
+  function confetti(x, y, n = 120, spread = 1) {
+    for (let i = 0; i < n; i++) {
+      const a = rand(-Math.PI, 0), v = rand(4, 13) * spread;
+      parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 2, g: .25, drag: .985, life: 0, max: rand(90, 160),
+        c: COLORS[i % COLORS.length], w: rand(4, 8), h: rand(9, 15), rot: rand(0, 6), vr: rand(-.3, .3), kind: "rect" });
+    }
+    runFx();
+  }
+  function rain(n = 160) {
+    for (let i = 0; i < n; i++) parts.push({ x: rand(0, W), y: rand(-H * .6, -10), vx: rand(-1, 1), vy: rand(2, 4.5), g: .04, drag: .995, life: 0, max: 280,
+      c: COLORS[i % COLORS.length], w: rand(4, 7), h: rand(9, 14), rot: rand(0, 6), vr: rand(-.2, .2), kind: "rect" });
+    runFx();
+  }
+  function firework(x = rand(W * .15, W * .85), y = rand(H * .12, H * .45)) {
+    const c = COLORS[Math.floor(rand(0, COLORS.length))], n = 64;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * 6.283, v = rand(2.5, 6);
+      parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: .06, drag: .975, life: 0, max: rand(60, 95), c, w: 2.2, kind: "dot" });
+    }
+    runFx();
+  }
+  function runFx() { if (!fxRunning) { fxRunning = true; requestAnimationFrame(stepFx); } }
+  function stepFx() {
+    fctx.clearRect(0, 0, W, H);
+    parts = parts.filter(p => p.life < p.max && p.y < H + 40);
+    if (parts.length > 900) parts.splice(0, parts.length - 900);
+    for (const p of parts) {
+      p.life++; p.vx *= p.drag; p.vy = p.vy * p.drag + p.g; p.x += p.vx; p.y += p.vy;
+      const fade = 1 - p.life / p.max;
+      fctx.globalAlpha = Math.max(0, p.kind === "dot" ? fade : Math.min(1, fade * 2));
+      fctx.fillStyle = p.c;
+      if (p.kind === "dot") {
+        fctx.beginPath(); fctx.arc(p.x, p.y, p.w, 0, 6.28); fctx.fill();
+        fctx.globalAlpha *= .2;
+        fctx.beginPath(); fctx.arc(p.x, p.y, p.w * 2.6, 0, 6.28); fctx.fill();
+      } else {
+        p.rot += p.vr;
+        fctx.save(); fctx.translate(p.x, p.y); fctx.rotate(p.rot);
+        fctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h * Math.abs(Math.cos(p.rot * 2)) + 1);
+        fctx.restore();
+      }
+    }
+    fctx.globalAlpha = 1;
+    if (parts.length) requestAnimationFrame(stepFx); else { fxRunning = false; fctx.clearRect(0, 0, W, H); }
+  }
+  const centerOf = el => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+
+  resize(); addEventListener("resize", resize); requestAnimationFrame(drawSky);
+
+  // =========================================================
+  //  НАВИГАЦИЯ
+  // =========================================================
+  const scenes = $$(".scene");
+  const names = scenes.map(s => s.dataset.scene);
+  const unlocked = new Set(), entered = new Set(), onEnter = {};
+  let idx = 0, maxVisited = 0;
+  const nextBtn = $("#nextBtn"), progress = $("#progress");
+  names.forEach((n, i) => {
+    const b = document.createElement("button");
+    b.setAttribute("aria-label", `Шаг ${i + 1}`);
+    b.addEventListener("click", () => { if (i <= maxVisited && i !== idx) go(i); });
+    progress.appendChild(b);
+  });
+  function paintProgress() {
+    [...progress.children].forEach((b, i) => { b.classList.toggle("current", i === idx); b.classList.toggle("visited", i <= maxVisited); });
+  }
+  function go(i) {
+    scenes[idx].classList.remove("active");
+    idx = i; maxVisited = Math.max(maxVisited, i);
+    scenes[idx].classList.add("active");
+    scrollTo({ top: 0 });
+    paintProgress();
+    nextBtn.classList.toggle("show", unlocked.has(names[idx]) && idx < scenes.length - 1);
+    const n = names[idx];
+    if (onEnter[n]) onEnter[n](!entered.has(n));
+    entered.add(n);
+  }
+  function unlock(name, delay = 600) {
+    if (unlocked.has(name)) return;
+    unlocked.add(name);
+    setTimeout(() => { if (names[idx] === name && idx < scenes.length - 1) nextBtn.classList.add("show"); }, delay);
+  }
+  nextBtn.addEventListener("click", () => { nextBtn.classList.remove("show"); go(idx + 1); });
+
+  // ---------- конверт ----------
+  const env = $("#envelope");
+  function openEnvelope() {
+    if (env.classList.contains("open")) return;
+    audio();
+    env.classList.add("open");
+    $("#envHint").style.display = "none";
+    setTimeout(() => {
+      $("#introText").classList.add("show");
+      const [x, y] = centerOf(env); confetti(x, y - 40, 80, .8);
+      unlock("intro", 900);
+    }, 800);
+  }
+  env.addEventListener("click", openEnvelope);
+  env.addEventListener("keydown", e => (e.key === "Enter" || e.key === " ") && openEnvelope());
+
+  // ---------- торт ----------
+  const candlesEl = $("#candles");
+  ["s", "s", "4", "1", "s", "s"].forEach(k => {
+    const c = document.createElement("div");
+    c.className = "candle" + (k === "s" ? "" : " num");
+    c.innerHTML = `<div class="flame"></div><div class="wick"></div><div class="stick">${k === "s" ? "" : k}</div>`;
+    c.addEventListener("click", () => blowOut(c));
+    candlesEl.appendChild(c);
+  });
+  const candles = $$(".candle", candlesEl);
+  let cakeDone = false;
+  function blowOut(c) {
+    if (c.classList.contains("out") || cakeDone) return;
+    audio(); puff();
+    c.classList.add("out");
+    const sm = document.createElement("span"); sm.className = "smoke"; c.appendChild(sm);
+    setTimeout(() => sm.remove(), 1700);
+    if (candles.every(x => x.classList.contains("out"))) cakeFinished();
+  }
+  function cakeFinished() {
+    cakeDone = true; stopMic();
+    $("#micBtn").style.display = "none";
+    $("#cakeLead").textContent = "Все свечи задуты.";
+    setTimeout(() => {
+      $("#wish").classList.add("show");
+      const [x, y] = centerOf(candlesEl); confetti(x, y, 160);
+      setTimeout(() => rain(120), 300);
+      playBirthdaySong();
+      unlock("cake", 2500);
+    }, 500);
+  }
+  let micStream = null, micRAF = 0;
+  $("#micBtn").addEventListener("click", async () => {
+    audio();
+    try {
+      micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false } });
+    } catch {
+      $("#cakeLead").textContent = "Микрофон недоступен. Просто нажимай на огоньки.";
+      return;
+    }
+    $("#micBtn").lastChild.textContent = "Дуй сильнее";
+    $("#meter").classList.add("on");
+    const src = actx.createMediaStreamSource(micStream);
+    const an = actx.createAnalyser(); an.fftSize = 1024; src.connect(an);
+    const data = new Uint8Array(an.fftSize);
+    let strong = 0, lastBlow = 0;
+    const loop = now => {
+      an.getByteTimeDomainData(data);
+      let sum = 0; for (const v of data) { const d = (v - 128) / 128; sum += d * d; }
+      const rms = Math.sqrt(sum / data.length);
+      $("#meter i").style.width = Math.min(100, rms * 400) + "%";
+      candles.forEach(c => c.classList.toggle("wobble", rms > .06));
+      strong = rms > .14 ? strong + 1 : 0;
+      if (strong > 4 && now - lastBlow > 140) {
+        const lit = candles.filter(c => !c.classList.contains("out"));
+        if (lit.length) blowOut(lit[Math.floor(Math.random() * lit.length)]);
+        lastBlow = now;
+      }
+      if (!cakeDone) micRAF = requestAnimationFrame(loop);
+    };
+    micRAF = requestAnimationFrame(loop);
+  });
+  function stopMic() {
+    cancelAnimationFrame(micRAF);
+    if (micStream) micStream.getTracks().forEach(t => t.stop());
+    micStream = null;
+    $("#meter").classList.remove("on");
+    candles.forEach(c => c.classList.remove("wobble"));
+  }
+
+  // ---------- квиз ----------
+  let qi = 0, score = 0;
+  function renderQuiz() {
+    const box = $("#quiz");
+    if (qi >= C.quiz.length) {
+      box.innerHTML = `<div class="q-card"><div class="q-num">Результат</div>
+        <div class="q-score">${score}/${C.quiz.length}</div>
+        <p class="q-react">${score === C.quiz.length ? "Ты знаешь свою семью на сто процентов." : "Неплохо! А любишь ты нас точно на сто процентов."}</p></div>`;
+      const [x, y] = centerOf(box); confetti(x, y, 140);
+      unlock("quiz", 800);
+      return;
+    }
+    const q = C.quiz[qi], letters = "абвгде";
+    box.innerHTML = `<div class="q-card"><div class="q-num">Вопрос ${qi + 1} из ${C.quiz.length}</div>
+      <p class="q-text">${q.q}</p><div class="q-opts">${q.options.map((o, i) => `<button class="q-opt" data-i="${i}"><span>${letters[i]}</span>${o}</button>`).join("")}</div>
+      <p class="q-react" aria-live="polite"></p></div>`;
+    $$(".q-opt", box).forEach(b => b.addEventListener("click", () => {
+      const i = +b.dataset.i, right = j => q.correct === "all" || [].concat(q.correct).includes(j), ok = right(i);
+      $$(".q-opt", box).forEach(x => {
+        x.disabled = true;
+        if (right(+x.dataset.i)) x.classList.add("right");
+      });
+      if (!ok) b.classList.add("wrong");
+      if (ok) { score++; const [x, y] = centerOf(b); confetti(x, y, 40, .6); }
+      $(".q-react", box).textContent = ok ? q.yes : q.no;
+      const nb = document.createElement("button");
+      nb.className = "btn"; nb.innerHTML = (qi < C.quiz.length - 1 ? "Следующий вопрос " : "Узнать результат ") + ICONS.arrow;
+      nb.addEventListener("click", () => { qi++; renderQuiz(); });
+      $(".q-card", box).appendChild(nb);
+    }));
+  }
+  onEnter.quiz = first => first && renderQuiz();
+
+  // ---------- письмо ----------
+  let typing = null, typedAll = false;
+  onEnter.letter = first => {
+    if (!first) return;
+    const box = $("#letter"), text = C.letter;
+    const span = document.createElement("span"), caret = document.createElement("i");
+    caret.className = "caret"; box.append(span, caret);
+    let i = 0;
+    const step = () => {
+      if (i >= text.length) return finishLetter();
+      const ch = text[i++];
+      span.textContent += ch;
+      typing = setTimeout(step, ch === "\n" ? 360 : /[.,!?:]/.test(ch) ? 200 : rand(18, 40));
+    };
+    typing = setTimeout(step, 700);
+    $("#paper").addEventListener("click", () => { if (!typedAll) { clearTimeout(typing); span.textContent = text; finishLetter(); } });
+  };
+  function finishLetter() {
+    if (typedAll) return;
+    typedAll = true;
+    $(".caret")?.remove();
+    $("#letterHint").style.visibility = "hidden";
+    $("#sign").classList.add("show");
+    unlock("letter", 1200);
+  }
+
+  // ---------- фильм ----------
+  const FM = C.film, film = $("#film"), layers = [$("#filmA"), $("#filmB")];
+  const filmAudio = new Audio(FM.song);
+  filmAudio.preload = "auto";
+  let slideI = -1, layerI = 0, per = 8, filmOn = false, resumeMusic = false;
+  $("#filmCoverImg").src = FM.slides[0].src;
+  FM.slides.forEach(s => { const im = new Image(); im.src = s.src; }); // прогрев кеша
+
+  function showSlide(i) {
+    slideI = i;
+    const s = FM.slides[i], L = layers[layerI = 1 - layerI], prev = layers[1 - layerI];
+    L.innerHTML = `<img class="bg" src="${s.src}" alt=""><div class="fg-wrap"><img class="fg" src="${s.src}" alt=""></div><p class="film-cap">${s.caption || ""}</p>`;
+    L.style.setProperty("--dur", (per + 2) + "s");
+    L.classList.toggle("alt", i % 2 === 1);
+    void L.offsetWidth;
+    L.classList.add("on"); prev.classList.remove("on");
+  }
+  function filmTick() {
+    if (!filmOn) return;
+    const t = filmAudio.currentTime, d = filmAudio.duration || 1;
+    $("#filmBar").style.width = (t / d * 100) + "%";
+    const i = Math.min(FM.slides.length - 1, Math.floor(t / per));
+    if (i !== slideI) showSlide(i);
+    requestAnimationFrame(filmTick);
+  }
+  function startFilm() {
+    audio();
+    resumeMusic = trackI >= 0 && !player.paused;
+    if (resumeMusic) player.pause();
+    film.hidden = false;
+    film.classList.remove("ending", "paused");
+    $("#filmOutroText").classList.remove("show");
+    $(".film-outro-actions").classList.remove("show");
+    layers.forEach(l => { l.classList.remove("on"); l.innerHTML = ""; });
+    slideI = -1;
+    const go = () => {
+      per = (filmAudio.duration || FM.slides.length * 8) / FM.slides.length;
+      filmAudio.currentTime = 0; filmAudio.muted = muted;
+      filmAudio.play().catch(() => {});
+      filmOn = true; requestAnimationFrame(filmTick);
+    };
+    if (filmAudio.readyState >= 1) go(); else filmAudio.addEventListener("loadedmetadata", go, { once: true });
+  }
+  function endFilm() {
+    filmOn = false;
+    film.classList.add("ending");
+    const h = $("#filmOutroText"); let k = 0;
+    h.innerHTML = FM.outro.split(" ").map(w =>
+      `<span class="w">${[...w].map(ch => `<span class="ch" style="transition-delay:${2.2 + (k++) * 0.06}s">${ch}</span>`).join("")}</span>`
+    ).join(" ");
+    setTimeout(() => h.classList.add("show"), 50);
+    setTimeout(() => $(".film-outro-actions").classList.add("show"), 2200 + k * 60 + 1500);
+    unlock("film", 0);
+  }
+  function closeFilm() {
+    filmOn = false; filmAudio.pause();
+    film.hidden = true;
+    if (resumeMusic) player.play().catch(() => {});
+  }
+  filmAudio.addEventListener("ended", endFilm);
+  $("#filmStart").addEventListener("click", startFilm);
+  $("#filmCover").addEventListener("click", startFilm);
+  film.addEventListener("click", e => {
+    if (film.classList.contains("ending") || e.target.closest("button")) return;
+    if (filmAudio.paused) { filmAudio.play().catch(() => {}); film.classList.remove("paused"); }
+    else { filmAudio.pause(); film.classList.add("paused"); }
+  });
+  $("#filmClose").addEventListener("click", closeFilm);
+  $("#filmAgain").addEventListener("click", startFilm);
+  $("#filmNext").addEventListener("click", () => { closeFilm(); go(names.indexOf("finale")); });
+
+  // ---------- финал ----------
+  let showTimer = null;
+  function fireworkShow(n = 14) {
+    clearInterval(showTimer);
+    let k = 0;
+    showTimer = setInterval(() => { firework(); if (++k >= n) clearInterval(showTimer); }, 380);
+    rain(140);
+  }
+  onEnter.finale = () => { fireworkShow(); setTimeout(playBirthdaySong, 600); };
+  $("#fireBtn").addEventListener("click", () => fireworkShow(10));
+  $("#restartBtn").addEventListener("click", () => go(0));
+
+  // =========================================================
+  //  ВСТУПИТЕЛЬНЫЙ ОПРОС
+  // =========================================================
+  const G = C.gate;
+  const gsteps = Object.fromEntries($$(".gstep").map(s => [s.dataset.g, s]));
+  const gEnter = {};
+  let gcur = "name";
+  function gGo(name) {
+    gsteps[gcur].classList.remove("active");
+    gcur = name;
+    gsteps[name].classList.add("active");
+    scrollTo({ top: 0 });
+    const inp = $("input", gsteps[name]);
+    if (inp) setTimeout(() => inp.focus({ preventScroll: true }), 400);
+    if (gEnter[name]) gEnter[name]();
+  }
+  function gMsg(step, text, ok = false) {
+    const m = $(".gmsg", gsteps[step]);
+    m.textContent = text; m.classList.toggle("ok", ok);
+    m.style.animation = "none"; void m.offsetWidth; m.style.animation = "fadeUp .4s ease both";
+  }
+  function gBad(step, text) {
+    const f = $(".gform", gsteps[step]);
+    f.classList.remove("bad"); void f.offsetWidth; f.classList.add("bad");
+    gMsg(step, text);
+  }
+  function gGood(step, text, next, delay = 1300) {
+    gMsg(step, text, true);
+    const [x, y] = centerOf($(".gmsg", gsteps[step])); confetti(x, y, 40, .6);
+    $$("button, input", gsteps[step]).forEach(b => (b.disabled = true));
+    setTimeout(() => gGo(next), delay);
+  }
+  function onAnswer(step, fn) {
+    $(".gform", gsteps[step]).addEventListener("submit", e => {
+      e.preventDefault(); audio();
+      fn($("input", gsteps[step]).value.trim());
+    });
+  }
+
+  onAnswer("name", v => {
+    const n = v.toLowerCase().replace(/ё/g, "е").replace(/\s+/g, "");
+    if (G.names.includes(n)) gGood("name", "Доступ разрешён", "age");
+    else gBad("name", v ? "У нас нет такой именинницы" : "Введите имя");
+  });
+
+  const hintBtn = $(".hint-btn", gsteps.age);
+  hintBtn.addEventListener("click", () => { hintBtn.textContent = "40 + 1"; hintBtn.classList.add("open"); });
+  onAnswer("age", v => {
+    if (+v === C.age) gGood("age", "Верно", "feel41");
+    else { gBad("age", "Что-то не сходится"); hintBtn.click(); }
+  });
+
+  const runYes = $(".runaway", gsteps.feel41);
+  const teases = ["Не-а", "Не поймаешь", "Точно?", "Попробуй другую кнопку", "Слишком медленно", "Ну уж нет"];
+  let tease = 0, lastFlee = 0;
+  function flee(e) {
+    if (e && e.cancelable) e.preventDefault();
+    const now = performance.now();
+    if (now - lastFlee < 120) return;
+    lastFlee = now;
+    const r = runYes.getBoundingClientRect();
+    if (!runYes.classList.contains("flying")) {
+      runYes.style.left = r.left + "px"; runYes.style.top = r.top + "px";
+      runYes.classList.add("flying"); void runYes.offsetWidth;
+    }
+    const pad = 16, maxX = innerWidth - r.width - pad, maxY = innerHeight - r.height - pad;
+    let x, y, tries = 0;
+    do { x = rand(pad, maxX); y = rand(90, maxY); tries++; } while (Math.hypot(x - r.left, y - r.top) < 140 && tries < 20);
+    runYes.style.left = x + "px"; runYes.style.top = y + "px";
+    gMsg("feel41", teases[tease++ % teases.length]);
+  }
+  runYes.addEventListener("pointerenter", e => e.pointerType === "mouse" && flee());
+  runYes.addEventListener("pointerdown", flee);
+  runYes.addEventListener("click", e => { e.preventDefault(); flee(); });
+  $(".no", gsteps.feel41).addEventListener("click", () => {
+    runYes.style.display = "none";
+    gGood("feel41", "Мы так и знали", "feelAge");
+  });
+
+  onAnswer("feelAge", v => {
+    const n = parseInt(v, 10);
+    if (!v || isNaN(n) || n <= 0) gBad("feelAge", "Введите число");
+    else if (n >= 30) gBad("feelAge", "Нужно меньше 30");
+    else if (n > 20) gBad("feelAge", "Нужно меньше 21");
+    else gGood("feelAge", `${n}? Идеально. Так и выглядите.`, "loading", 1500);
+  });
+
+  gEnter.loading = () => {
+    const lines = [
+      "Подключаемся к семейному архиву",
+      "Сканируем улыбку",
+      "Уровень доброты: 100%",
+      "Сверяем с базой самых красивых мам",
+      "Ищем фото в архиве: г. Аркалык, 1985–1986",
+      "Найдено совпадение"
+    ];
+    const log = $("#loadLog"), pctEl = $("#loadPct");
+    let i = 0, shown = 0;
+    const count = target => {
+      const s = shown, t0 = performance.now();
+      const f = now => {
+        const k = Math.min(1, (now - t0) / 900);
+        pctEl.textContent = Math.round(s + (target - s) * k);
+        if (k < 1) requestAnimationFrame(f); else shown = target;
+      };
+      requestAnimationFrame(f);
+    };
+    const tick = () => {
+      log.lastElementChild?.classList.add("done");
+      const li = document.createElement("li"); li.textContent = lines[i]; log.appendChild(li);
+      const pct = Math.round(((i + 1) / lines.length) * 100);
+      $("#loadBar").style.width = pct + "%"; count(pct);
+      if (++i < lines.length) setTimeout(tick, 1100);
+      else { li.classList.add("done"); setTimeout(() => gGo("photo"), 1300); }
+    };
+    tick();
+  };
+
+  $("#babyImg").src = G.babyPhoto;
+  $("#babyImg2").src = G.babyPhoto;
+  const pYes = $(".yes", gsteps.photo), pNo = $(".no", gsteps.photo);
+  const noTexts = ["Ответ «Нет» не принимается", "Посмотрите внимательнее", "Эту улыбку ни с кем не спутать", "Только «Да»"];
+  let noCount = 0;
+  pNo.addEventListener("click", () => {
+    noCount++;
+    pYes.style.fontSize = `${17 + noCount * 4}px`;
+    pYes.style.padding = `${16 + noCount * 4}px ${26 + noCount * 8}px`;
+    pNo.style.fontSize = `${Math.max(11, 17 - noCount * 2)}px`;
+    if (noCount >= 4) pNo.style.opacity = ".4";
+    gMsg("photo", noTexts[Math.min(noCount - 1, noTexts.length - 1)]);
+  });
+  pYes.addEventListener("click", () => { audio(); gGo("party"); });
+
+  let partyTimer = null;
+  gEnter.party = () => {
+    const t = $("#partyTitle"); let k = 0;
+    t.innerHTML = G.greeting.split(" ").map(w =>
+      `<span class="w">${[...w].map(ch => { k++; return `<span class="ch" style="animation-delay:${k * 0.07}s, ${k * 0.07 + .7}s">${ch}</span>`; }).join("")}</span>`
+    ).join(" ");
+    const cols = ["#d98a74", "#d4a04f", "#9cc0b4", "#ece2cd", "#b8574a", "#e8c483"];
+    const bl = $("#balloons");
+    for (let i = 0; i < 14; i++) {
+      const b = document.createElement("div"); b.className = "balloon";
+      const c = cols[i % cols.length];
+      b.style.cssText = `left:${rand(-5, 95)}%;background:${c};animation-duration:${rand(8, 14)}s;animation-delay:${rand(-12, 2)}s;scale:${rand(.7, 1.2)}`;
+      bl.appendChild(b);
+    }
+    playBirthdaySong();
+    confetti(W / 2, H * .45, 220, 1.2);
+    rain(200);
+    let n = 0;
+    partyTimer = setInterval(() => {
+      firework(); if (n % 2) firework();
+      if (n % 6 === 0) rain(80);
+      if (++n > 50) clearInterval(partyTimer);
+    }, 480);
+  };
+  $("#partyNext").addEventListener("click", () => {
+    clearInterval(partyTimer);
+    document.body.classList.remove("gating");
+    go(0);
+  });
+
+  paintProgress();
+})();
