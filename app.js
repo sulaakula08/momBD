@@ -408,15 +408,24 @@
     box.innerHTML = `<div class="q-card"><div class="q-num">Вопрос ${qi + 1} из ${C.quiz.length}</div>
       <p class="q-text">${q.q}</p><div class="q-opts">${q.options.map((o, i) => `<button class="q-opt" data-i="${i}"><span>${letters[i]}</span>${o}</button>`).join("")}</div>
       <p class="q-react" aria-live="polite"></p></div>`;
+    const tries = ["Жоқ! Тағы ойлан", "Қате. Тағы бір рет", "Жоқ-жоқ, тағы", "Жақын емес. Тағы байқап көр"];
+    let misses = 0;
     $$(".q-opt", box).forEach(b => b.addEventListener("click", () => {
       const i = +b.dataset.i, right = j => q.correct === "all" || [].concat(q.correct).includes(j), ok = right(i);
-      $$(".q-opt", box).forEach(x => {
-        x.disabled = true;
-        if (right(+x.dataset.i)) x.classList.add("right");
-      });
-      if (!ok) b.classList.add("wrong");
-      if (ok) { score++; const [x, y] = centerOf(b); confetti(x, y, 40, .6); }
-      $(".q-react", box).textContent = ok ? q.yes : q.no;
+      const react = $(".q-react", box);
+      react.style.animation = "none"; void react.offsetWidth; react.style.animation = "fadeUp .4s ease both";
+      if (!ok) {
+        // правильный ответ не показываем: зачёркиваем этот вариант и даём выбрать ещё раз
+        b.classList.remove("wrong"); void b.offsetWidth;
+        b.classList.add("wrong"); b.disabled = true;
+        react.textContent = tries[misses++ % tries.length];
+        return;
+      }
+      $$(".q-opt", box).forEach(x => (x.disabled = true));
+      b.classList.add("right");
+      if (misses === 0) score++;
+      const [x, y] = centerOf(b); confetti(x, y, 40, .6);
+      react.textContent = q.yes;
       const nb = document.createElement("button");
       nb.className = "btn"; nb.innerHTML = (qi < C.quiz.length - 1 ? "Следующий вопрос " : "Узнать результат ") + ICONS.arrow;
       nb.addEventListener("click", () => { qi++; renderQuiz(); });

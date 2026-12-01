@@ -440,3 +440,4 @@ body.gating #stage, body.gating .progress, body.gating .next { display: none; }
 .film-outro h1.show .ch { opacity: 1; filter: none; transform: none; }
 .film-outro-actions { margin-top: 40px; opacity: 0; transition: opacity 1.5s ease; }
 .film-outro-actions.show { opacity: 1; }
+.q-opt.wrong:disabled { opacity: .45; text-decoration: line-through; text-decoration-color: var(--rose); }
