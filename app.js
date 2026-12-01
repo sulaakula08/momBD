@@ -349,25 +349,33 @@
   $("#micBtn").addEventListener("click", async () => {
     audio();
     try {
-      micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false } });
+      micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
     } catch {
       $("#cakeLead").textContent = "Микрофон недоступен. Просто нажимай на огоньки.";
       return;
     }
-    $("#micBtn").lastChild.textContent = "Дуй сильнее";
+    $("#micBtn").lastChild.textContent = "Подуй на экран";
     $("#meter").classList.add("on");
     const src = actx.createMediaStreamSource(micStream);
-    const an = actx.createAnalyser(); an.fftSize = 1024; src.connect(an);
-    const data = new Uint8Array(an.fftSize);
-    let strong = 0, lastBlow = 0;
+    const an = actx.createAnalyser(); an.fftSize = 1024; an.smoothingTimeConstant = 0.3; src.connect(an);
+    const data = new Uint8Array(an.fftSize), freq = new Uint8Array(an.frequencyBinCount);
+    // низкие частоты (~40–600 Гц): именно там шумит поток воздуха при выдохе
+    const lowBins = Math.max(4, Math.round(600 / (actx.sampleRate / an.fftSize)));
+    let strong = 0, lastBlow = 0, calib = 0, baseRms = 0, baseLow = 0;
     const loop = now => {
       an.getByteTimeDomainData(data);
+      an.getByteFrequencyData(freq);
       let sum = 0; for (const v of data) { const d = (v - 128) / 128; sum += d * d; }
       const rms = Math.sqrt(sum / data.length);
-      $("#meter i").style.width = Math.min(100, rms * 400) + "%";
-      candles.forEach(c => c.classList.toggle("wobble", rms > .06));
-      strong = rms > .14 ? strong + 1 : 0;
-      if (strong > 4 && now - lastBlow > 140) {
+      let low = 0; for (let i = 1; i <= lowBins; i++) low += freq[i]; low /= lowBins * 255;
+      // первые ~0.5 с слушаем тишину в комнате
+      if (calib < 30) { baseRms += rms / 30; baseLow += low / 30; calib++; micRAF = requestAnimationFrame(loop); return; }
+      const rmsT = Math.max(0.025, baseRms * 2.2), lowT = Math.min(0.85, Math.max(0.32, baseLow + 0.18));
+      const level = Math.max(rms / rmsT, low / lowT);
+      $("#meter i").style.width = Math.min(100, level * 70) + "%";
+      candles.forEach(c => c.classList.toggle("wobble", level > 0.6));
+      strong = level >= 1 ? strong + 1 : Math.max(0, strong - 1);
+      if (strong > 2 && now - lastBlow > 110) {
         const lit = candles.filter(c => !c.classList.contains("out"));
         if (lit.length) blowOut(lit[Math.floor(Math.random() * lit.length)]);
         lastBlow = now;
