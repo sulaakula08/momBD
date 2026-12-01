@@ -134,7 +134,8 @@
   function playTrack(i) {
     trackI = i;
     const t = C.playlist[i];
-    player.src = t.src; player.volume = 1; player.muted = muted;
+    musicNode();
+    player.src = t.src; player.muted = muted;
     player.play().catch(() => {});
     $("#mini").hidden = false;
     $("#miniTitle").textContent = t.title;
@@ -158,21 +159,33 @@
   $("#miniNext").addEventListener("click", () => playTrack((trackI + 1) % C.playlist.length));
   $("#noMusic").addEventListener("click", () => { player.pause(); unlock("music", 0); go(idx + 1); });
 
-  function fadeVolume(to, ms) {
-    const from = player.volume, t0 = performance.now();
-    const step = now => {
-      const k = Math.min(1, (now - t0) / ms);
-      player.volume = from + (to - from) * k;
-      if (k < 1) requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
+  // Громкость плейлиста через Web Audio: на iPhone audio.volume не работает
+  let musicGain = null, duckHold = 0;
+  function musicNode() {
+    audio();
+    if (!musicGain) {
+      try {
+        const src = actx.createMediaElementSource(player);
+        musicGain = actx.createGain();
+        src.connect(musicGain).connect(actx.destination);
+      } catch { musicGain = { gain: { value: 1, cancelScheduledValues() {}, setValueAtTime() {}, linearRampToValueAtTime(v) { player.volume = v; } } }; }
+    }
+    return musicGain;
   }
-  // приглушить плейлист, пока играет «Happy Birthday»
+  function fadeVolume(to, ms) {
+    const g = musicNode().gain, t = actx.currentTime;
+    g.cancelScheduledValues(t);
+    g.setValueAtTime(g.value, t);
+    g.linearRampToValueAtTime(to, t + ms / 1000);
+  }
+  // приглушить плейлист (дни рождения, голос в письме); возврат, когда отпустят все
+  function duck(level = 0.18, ms = 800) { duckHold++; fadeVolume(level, ms); }
+  function unduck(ms = 1800) { duckHold = Math.max(0, duckHold - 1); if (!duckHold) fadeVolume(1, ms); }
   function duckMusic(seconds) {
     if (trackI < 0 || player.paused) return;
     clearTimeout(duckTimer);
-    fadeVolume(0.12, 600);
-    duckTimer = setTimeout(() => fadeVolume(1, 1500), seconds * 1000);
+    duck(0.12, 600);
+    duckTimer = setTimeout(() => unduck(1500), seconds * 1000);
   }
 
   $("#soundBtn").addEventListener("click", () => {
@@ -183,6 +196,7 @@
     player.muted = muted;
     if (bdayFile) bdayFile.muted = muted;
     filmAudio.muted = muted;
+    if (voice) voice.muted = muted;
   });
 
   // =========================================================
@@ -199,7 +213,7 @@
   }
   function drawSky(t) {
     sctx.clearRect(0, 0, W, H);
-    sctx.fillStyle = "#e8c483";
+    sctx.fillStyle = document.body.classList.contains("night") ? "#f0d59e" : "#c99a4c";
     for (const d of dust) {
       d.y -= d.v; if (d.y < -4) { d.y = H + 4; d.x = rand(0, W); }
       sctx.globalAlpha = .15 + .35 * Math.abs(Math.sin(d.p + t / 2400));
@@ -212,7 +226,7 @@
   // =========================================================
   //  КОНФЕТТИ И САЛЮТ
   // =========================================================
-  const COLORS = ["#ece2cd", "#e8c483", "#d4a04f", "#d98a74", "#9cc0b4", "#f2e9d8", "#b8574a"];
+  const COLORS = ["#7e2235", "#c99a4c", "#f2c4bd", "#e8cf9c", "#a23a50", "#9cc0b4", "#e7a08f"];
   let parts = [], fxRunning = false;
   function confetti(x, y, n = 120, spread = 1) {
     for (let i = 0; i < n; i++) {
@@ -435,20 +449,34 @@
   onEnter.quiz = first => first && renderQuiz();
 
   // ---------- письмо ----------
-  let typing = null, typedAll = false;
+  let typing = null, typedAll = false, voice = null;
   onEnter.letter = first => {
     if (!first) return;
     const box = $("#letter"), text = C.letter;
     const span = document.createElement("span"), caret = document.createElement("i");
     caret.className = "caret"; box.append(span, caret);
-    let i = 0;
+    let i = 0, unit = 30;
+    // паузы: перенос строки = 9 единиц, знак препинания = 5, буква = 1
+    const weight = ch => ch === "\n" ? 9 : /[.,!?:]/.test(ch) ? 5 : 1;
     const step = () => {
       if (i >= text.length) return finishLetter();
       const ch = text[i++];
       span.textContent += ch;
-      typing = setTimeout(step, ch === "\n" ? 360 : /[.,!?:]/.test(ch) ? 200 : rand(18, 40));
+      typing = setTimeout(step, unit * weight(ch) * rand(.8, 1.2));
     };
-    typing = setTimeout(step, 700);
+    // голос сына: письмо печатается в темпе записи, музыка затихает
+    const startTyping = () => { if (!typing) typing = setTimeout(step, 300); };
+    if (C.letterVoice) {
+      voice = new Audio(C.letterVoice);
+      voice.muted = muted;
+      const total = [...text].reduce((s, ch) => s + weight(ch), 0);
+      voice.addEventListener("loadedmetadata", () => { unit = Math.min(90, Math.max(15, voice.duration * 1000 * 0.95 / total)); }, { once: true });
+      voice.addEventListener("playing", startTyping, { once: true });
+      voice.addEventListener("ended", () => unduck(2500));
+      duck(0.18, 1200);
+      voice.play().catch(() => { unduck(); startTyping(); });
+      setTimeout(startTyping, 2500); // если запись не стартовала — печатаем всё равно
+    } else startTyping();
     $("#paper").addEventListener("click", () => { if (!typedAll) { clearTimeout(typing); span.textContent = text; finishLetter(); } });
   };
   function finishLetter() {
@@ -705,6 +733,66 @@
     document.body.classList.remove("gating");
     go(0);
   });
+
+  // =========================================================
+  //  АДМИН: пароль «админ», дальше можно прыгать на любой экран
+  // =========================================================
+  const admin = $("#admin");
+  const ADMIN_TARGETS = [
+    ["Опрос: имя", "g", "name"], ["Опрос: возраст", "g", "age"], ["Опрос: 41?", "g", "feel41"],
+    ["Опрос: ощущение", "g", "feelAge"], ["Анализ", "g", "loading"], ["Детское фото", "g", "photo"],
+    ["Праздник", "g", "party"], ["Музыка", "s", "music"], ["Конверт", "s", "intro"], ["Торт", "s", "cake"],
+    ["Тест", "s", "quiz"], ["Письмо", "s", "letter"], ["Фильм", "s", "film"], ["Финал", "s", "finale"]
+  ];
+  let adminOk = false;
+  try { adminOk = sessionStorage.getItem("bd-admin") === "1"; } catch {}
+  ADMIN_TARGETS.forEach(([label, kind, key]) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = label;
+    b.addEventListener("click", () => {
+      admin.hidden = true;
+      audio();
+      clearInterval(partyTimer); clearInterval(showTimer); parts = [];
+      if (kind === "g") {
+        document.body.classList.add("gating");
+        $$("button, input", gsteps[key]).forEach(x => (x.disabled = false));
+        gGo(key);
+      } else {
+        names.forEach(n => unlocked.add(n));
+        document.body.classList.remove("gating");
+        go(names.indexOf(key));
+      }
+    });
+    $("#adminGrid").appendChild(b);
+  });
+  function openAdmin() {
+    admin.hidden = false;
+    $("#adminForm").hidden = adminOk;
+    $("#adminList").hidden = !adminOk;
+    if (!adminOk) setTimeout(() => $("#adminPass").focus(), 50);
+  }
+  $("#adminBtn").addEventListener("click", openAdmin);
+  $("#adminClose").addEventListener("click", () => (admin.hidden = true));
+  admin.addEventListener("click", e => { if (e.target === admin) admin.hidden = true; });
+  $("#adminForm").addEventListener("submit", e => {
+    e.preventDefault();
+    const v = $("#adminPass").value.trim().toLowerCase();
+    if (v === "админ" || v === "admin") {
+      adminOk = true;
+      try { sessionStorage.setItem("bd-admin", "1"); } catch {}
+      openAdmin();
+    } else { $("#adminErr").textContent = "Неверный пароль"; $("#adminPass").value = ""; }
+  });
+
+  // тёмная «ночь» для праздника и финала, светлая открытка для остального
+  function setNight() {
+    const night = document.body.classList.contains("gating") ? gcur === "party" : names[idx] === "finale";
+    document.body.classList.toggle("night", night);
+  }
+  const baseGGo = gGo, baseGo = go;
+  gGo = n => { baseGGo(n); setNight(); };
+  go = i => { baseGo(i); setNight(); };
+  $("#partyNext").addEventListener("click", setNight);
 
   paintProgress();
 })();
