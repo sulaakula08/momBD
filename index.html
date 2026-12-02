@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=Golos+Text:wght@400;500;600&family=Caveat:wght@500;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=22">
+  <link rel="stylesheet" href="style.css?v=23">
 </head>
 <body class="gating">
   <canvas id="sky" aria-hidden="true"></canvas>
@@ -28,16 +28,14 @@
 
   <!-- ============ ВСТУПИТЕЛЬНЫЙ ОПРОС ============ -->
   <div id="gate">
-    <section class="gstep active has-photo" data-g="name">
-      <figure class="gphoto"><img src="photos/film/06.jpg" alt=""></figure>
+    <section class="gstep active" data-g="name">
       <p class="eyebrow">Вопрос 1 из 4</p>
       <h2>Как зовут нашу именинницу?</h2>
       <form class="gform"><input id="gName" type="text" autocomplete="off" placeholder="Имя" aria-label="Имя"><button class="btn">Ответить</button></form>
       <p class="gmsg" aria-live="polite"></p>
     </section>
 
-    <section class="gstep has-photo" data-g="age">
-      <figure class="gphoto"><img src="photos/film/17.jpg" alt=""></figure>
+    <section class="gstep" data-g="age">
       <p class="eyebrow">Вопрос 2 из 4</p>
       <h2>Сколько вам исполняется?</h2>
       <form class="gform"><input id="gAge" type="number" inputmode="numeric" placeholder="Возраст" aria-label="Возраст"><button class="btn">Ответить</button></form>
@@ -45,8 +43,7 @@
       <p class="gmsg" aria-live="polite"></p>
     </section>
 
-    <section class="gstep has-photo" data-g="feel41">
-      <figure class="gphoto"><img src="photos/film/18.jpg" alt=""></figure>
+    <section class="gstep" data-g="feel41">
       <p class="eyebrow">Вопрос 3 из 4</p>
       <h2>Ощущаете себя на&nbsp;41?</h2>
       <div class="yn">
@@ -56,8 +53,7 @@
       <p class="gmsg" aria-live="polite"></p>
     </section>
 
-    <section class="gstep has-photo" data-g="feelAge">
-      <figure class="gphoto"><img src="photos/film/16.jpg" alt=""></figure>
+    <section class="gstep" data-g="feelAge">
       <p class="eyebrow">Вопрос 4 из 4</p>
       <h2>А на сколько вы себя ощущаете?</h2>
       <form class="gform"><input id="gFeel" type="number" inputmode="numeric" placeholder="Лет" aria-label="Ощущаемый возраст"><button class="btn">Ответить</button></form>
@@ -250,7 +246,7 @@
 
   <button class="next" id="nextBtn">Дальше <span data-icon="arrow"></span></button>
 
-  <script src="config.js?v=22"></script>
-  <script src="app.js?v=22"></script>
+  <script src="config.js?v=23"></script>
+  <script src="app.js?v=23"></script>
 </body>
 </html>
