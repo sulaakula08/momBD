@@ -491,3 +491,5 @@ body.night .gmsg { color: var(--rose); }
 .btn svg { width: 1.15em; height: 1.15em; flex: none; }
 /* шапка с полосой прогресса не наезжает на текст при прокрутке */
 .topbar { background: linear-gradient(var(--bg) 55%, transparent); }
+a.btn { text-decoration: none; }
+.film-outro-actions { gap: 10px; }
