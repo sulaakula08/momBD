@@ -496,21 +496,56 @@
   $("#filmCoverImg").src = FM.slides[0].src;
   FM.slides.forEach(s => { const im = new Image(); im.src = s.src; }); // прогрев кеша
 
+  // движения камеры и наклоны рамки чередуются, чтобы кадры не повторялись
+  const MOVES = ["zoom-in-left", "pan-right", "zoom-out", "drift-up", "zoom-in-right", "pan-left", "drift-down"];
+  const TILTS = [-2.2, 1.6, -1, 2.4, -1.8, 0.8, -2.6];
+  const wordsHTML = (text, base = 0, step = 0.12) =>
+    text.split(" ").map((w, k) => `<span class="wd" style="animation-delay:${(base + k * step).toFixed(2)}s">${w}</span>`).join(" ");
+
   function showSlide(i) {
     slideI = i;
     const s = FM.slides[i], L = layers[layerI = 1 - layerI], prev = layers[1 - layerI];
-    L.innerHTML = `<img class="bg" src="${s.src}" alt=""><div class="fg-wrap"><img class="fg" src="${s.src}" alt=""></div><p class="film-cap">${s.caption || ""}</p>`;
-    L.style.setProperty("--dur", (per + 2) + "s");
-    L.classList.toggle("alt", i % 2 === 1);
+    L.innerHTML = `<img class="bg" src="${s.src}" alt="">
+      <div class="fg-wrap"><figure class="frame"><img class="fg" src="${s.src}" alt=""></figure></div>
+      <p class="film-cap">${wordsHTML(s.caption || "", 1.1)}</p>`;
+    L.style.setProperty("--dur", (per + 2.5) + "s");
+    L.style.setProperty("--tilt", TILTS[i % TILTS.length] + "deg");
+    L.dataset.move = MOVES[i % MOVES.length];
+    L.classList.remove("leaving");
     void L.offsetWidth;
-    L.classList.add("on"); prev.classList.remove("on");
+    L.classList.add("on");
+    prev.classList.remove("on"); prev.classList.add("leaving");
+    $("#filmCount").textContent = `${String(i + 1).padStart(2, "0")} / ${String(FM.slides.length).padStart(2, "0")}`;
   }
+
+  // ---- субтитры песни: файл .lrc со строками вида [01:23.45] текст ----
+  let lyrics = [], lyricI = -1;
+  const parseLrc = txt => txt.split(/\r?\n/).flatMap(line => {
+    const tags = [...line.matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g)];
+    const text = line.replace(/\[[^\]]*\]/g, "").trim();
+    return tags.map(m => ({ t: +m[1] * 60 + +m[2], text }));
+  }).sort((a, b) => a.t - b.t);
+  if (FM.lyrics) fetch(FM.lyrics).then(r => r.ok ? r.text() : "").then(t => { if (t) lyrics = parseLrc(t); }).catch(() => {});
+  function showLyric(i) {
+    lyricI = i;
+    const el = $("#filmLyric"), text = i >= 0 ? lyrics[i].text : "";
+    el.classList.remove("in"); void el.offsetWidth;
+    el.innerHTML = text ? wordsHTML(text, 0, 0.07) : "";
+    if (text) el.classList.add("in");
+  }
+
   function filmTick() {
     if (!filmOn) return;
     const t = filmAudio.currentTime, d = filmAudio.duration || 1;
     $("#filmBar").style.width = (t / d * 100) + "%";
     const i = Math.min(FM.slides.length - 1, Math.floor(t / per));
     if (i !== slideI) showSlide(i);
+    film.classList.toggle("has-lyrics", lyrics.length > 0);
+    if (lyrics.length) {
+      let li = -1;
+      for (let k = 0; k < lyrics.length && lyrics[k].t <= t; k++) li = k;
+      if (li !== lyricI) showLyric(li);
+    }
     requestAnimationFrame(filmTick);
   }
   function startFilm() {
@@ -521,8 +556,11 @@
     film.classList.remove("ending", "paused");
     $("#filmOutroText").classList.remove("show");
     $(".film-outro-actions").classList.remove("show");
-    layers.forEach(l => { l.classList.remove("on"); l.innerHTML = ""; });
-    slideI = -1;
+    layers.forEach(l => { l.classList.remove("on", "leaving"); l.innerHTML = ""; });
+    slideI = -1; lyricI = -1; $("#filmLyric").innerHTML = "";
+    // открывающий титр
+    const title = $("#filmTitle");
+    title.classList.remove("show"); void title.offsetWidth; title.classList.add("show");
     const go = () => {
       per = (filmAudio.duration || FM.slides.length * 8) / FM.slides.length;
       filmAudio.currentTime = 0; filmAudio.muted = muted;
@@ -558,6 +596,48 @@
   $("#filmClose").addEventListener("click", closeFilm);
   $("#filmAgain").addEventListener("click", startFilm);
   $("#filmNext").addEventListener("click", () => { closeFilm(); go(names.indexOf("finale")); });
+
+  // ---- разметка субтитров (через админку) ----
+  const lrc = $("#lrc");
+  let lrcLines = [], lrcStamps = [], lrcPos = 0, lrcRun = false;
+  const fmt = t => `${String(Math.floor(t / 60)).padStart(2, "0")}:${(t % 60).toFixed(2).padStart(5, "0")}`;
+  function lrcPaint() {
+    $("#lrcNow").textContent = lrcRun ? (lrcLines[lrcPos] ?? "Готово") : "";
+    $("#lrcNext").textContent = lrcRun && lrcLines[lrcPos + 1] ? "дальше: " + lrcLines[lrcPos + 1] : "";
+    $("#lrcStatus").textContent = lrcRun ? `${lrcStamps.length} из ${lrcLines.length}` : "";
+    $("#lrcSave").disabled = lrcStamps.length === 0;
+  }
+  function lrcFinish() {
+    lrcRun = false; filmAudio.pause();
+    lyrics = lrcStamps.map((t, k) => ({ t, text: lrcLines[k] }));
+    $("#lrcNow").textContent = "Готово. Субтитры уже работают в этом браузере. Скачай файл и положи его в music.";
+    $("#lrcNext").textContent = ""; $("#lrcSave").disabled = false;
+  }
+  $("#lrcStart").addEventListener("click", () => {
+    lrcLines = $("#lrcText").value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    if (!lrcLines.length) { $("#lrcNow").textContent = "Сначала вставь слова песни"; return; }
+    audio(); if (!player.paused) player.pause();
+    lrcStamps = []; lrcPos = 0; lrcRun = true;
+    filmAudio.currentTime = 0; filmAudio.muted = false; filmAudio.play().catch(() => {});
+    $("#lrcTap").disabled = false; $("#lrcTap").focus();
+    lrcPaint();
+  });
+  function lrcTap() {
+    if (!lrcRun) return;
+    lrcStamps.push(filmAudio.currentTime);
+    lrcPos++;
+    if (lrcPos >= lrcLines.length) lrcFinish(); else lrcPaint();
+  }
+  $("#lrcTap").addEventListener("click", lrcTap);
+  document.addEventListener("keydown", e => { if (!lrc.hidden && lrcRun && e.code === "Space") { e.preventDefault(); lrcTap(); } });
+  $("#lrcSave").addEventListener("click", () => {
+    const body = lrcStamps.map((t, k) => `[${fmt(t)}]${lrcLines[k]}`).join("\n") + "\n";
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([body], { type: "text/plain;charset=utf-8" }));
+    a.download = "film-lyrics.lrc"; document.body.appendChild(a); a.click(); a.remove();
+  });
+  $("#lrcClose").addEventListener("click", () => { lrc.hidden = true; if (lrcRun) lrcFinish(); filmAudio.pause(); });
+  filmAudio.addEventListener("ended", () => { if (lrcRun) lrcFinish(); });
 
   // ---------- финал ----------
   let showTimer = null;
@@ -742,7 +822,8 @@
     ["Опрос: имя", "g", "name"], ["Опрос: возраст", "g", "age"], ["Опрос: 41?", "g", "feel41"],
     ["Опрос: ощущение", "g", "feelAge"], ["Анализ", "g", "loading"], ["Детское фото", "g", "photo"],
     ["Праздник", "g", "party"], ["Музыка", "s", "music"], ["Конверт", "s", "intro"], ["Торт", "s", "cake"],
-    ["Тест", "s", "quiz"], ["Письмо", "s", "letter"], ["Фильм", "s", "film"], ["Финал", "s", "finale"]
+    ["Тест", "s", "quiz"], ["Письмо", "s", "letter"], ["Фильм", "s", "film"], ["Финал", "s", "finale"],
+    ["Разметить субтитры", "lrc", ""]
   ];
   let adminOk = false;
   try { adminOk = sessionStorage.getItem("bd-admin") === "1"; } catch {}
@@ -752,6 +833,7 @@
     b.addEventListener("click", () => {
       admin.hidden = true;
       audio();
+      if (kind === "lrc") { $("#lrc").hidden = false; return; }
       clearInterval(partyTimer); clearInterval(showTimer); parts = [];
       if (kind === "g") {
         document.body.classList.add("gating");

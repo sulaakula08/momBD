@@ -362,17 +362,85 @@ body.night .gmsg { color: var(--rose); }
 .film { position: fixed; inset: 0; z-index: 70; background: #000; overflow: hidden; cursor: pointer; animation: fadeIn 1.2s ease both; }
 .film[hidden] { display: none; }
 @keyframes fadeIn { from { opacity: 0; } }
-.film-layer { position: absolute; inset: 0; opacity: 0; transition: opacity 1.6s ease; }
-.film-layer.on { opacity: 1; }
-.film-layer .bg { position: absolute; inset: -40px; width: calc(100% + 80px); height: calc(100% + 80px); object-fit: cover; filter: blur(34px) brightness(.45) saturate(1.2); }
-.film-layer .fg-wrap { position: absolute; inset: 0; display: grid; place-items: center; padding: max(24px, env(safe-area-inset-top, 0px)) 16px calc(110px + env(safe-area-inset-bottom, 0px)); }
-.film-layer .fg { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 4px; box-shadow: 0 30px 80px rgba(0,0,0,.6); }
-.film-layer.on .fg { animation: kb var(--dur, 8s) ease-out both; }
-.film-layer.on.alt .fg { animation-name: kb2; }
-@keyframes kb { from { transform: scale(1.04) translate(-1%, 1%); } to { transform: scale(1.14) translate(1%, -1%); } }
-@keyframes kb2 { from { transform: scale(1.16) translate(1%, -1%); } to { transform: scale(1.05) translate(-1%, 1%); } }
-.film-cap { position: absolute; left: 0; right: 0; bottom: calc(40px + env(safe-area-inset-bottom, 0px)); padding: 0 20px; text-align: center; font: italic 500 clamp(26px, 5.4vw, 44px)/1.15 var(--display); color: #f7ece2; text-shadow: 0 2px 20px rgba(0,0,0,.8); opacity: 0; transform: translateY(12px); transition: opacity 1.2s ease .8s, transform 1.2s ease .8s; }
-.film-layer.on .film-cap { opacity: 1; transform: none; }
+/* слой кадра: вход — проявление из лёгкого размытия, выход — растворение с приближением */
+.film-layer { position: absolute; inset: 0; opacity: 0; }
+.film-layer.on { opacity: 1; transition: opacity 1.8s ease; }
+.film-layer.leaving { opacity: 0; transition: opacity 1.8s ease; }
+.film-layer.leaving .fg-wrap { transform: scale(1.06); filter: blur(6px); transition: transform 1.8s ease, filter 1.8s ease; }
+.film-layer .bg { position: absolute; inset: -60px; width: calc(100% + 120px); height: calc(100% + 120px); object-fit: cover; filter: blur(38px) brightness(.42) saturate(1.3); }
+.film-layer.on .bg { animation: bgDrift var(--dur, 10s) ease-in-out both; }
+@keyframes bgDrift { from { transform: scale(1.1) translateX(-2%); } to { transform: scale(1.2) translateX(2%); } }
+.film-layer .fg-wrap { position: absolute; inset: 0; display: grid; place-items: center; padding: max(56px, env(safe-area-inset-top, 0px)) 18px calc(150px + env(safe-area-inset-bottom, 0px)); }
+.film-layer.on .fg-wrap { animation: develop2 1.8s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes develop2 { from { opacity: 0; transform: scale(.94); filter: blur(10px) brightness(1.6); } to { opacity: 1; transform: none; filter: none; } }
+.frame { margin: 0; max-width: 100%; max-height: 100%; display: flex; padding: 8px; background: #fbf6ee; border-radius: 4px; box-shadow: 0 40px 90px rgba(0,0,0,.65); transform: rotate(var(--tilt, 0deg)); overflow: hidden; }
+.film-layer .fg { display: block; max-width: min(86vw, 900px); max-height: calc(100dvh - 230px); object-fit: contain; border-radius: 2px; transform-origin: 50% 50%; }
+/* движения камеры внутри рамки */
+.film-layer.on[data-move="zoom-in-left"] .fg { animation: mvZoomInL var(--dur, 10s) ease-out both; }
+.film-layer.on[data-move="zoom-in-right"] .fg { animation: mvZoomInR var(--dur, 10s) ease-out both; }
+.film-layer.on[data-move="zoom-out"] .fg { animation: mvZoomOut var(--dur, 10s) ease-out both; }
+.film-layer.on[data-move="pan-right"] .fg { animation: mvPanR var(--dur, 10s) ease-in-out both; }
+.film-layer.on[data-move="pan-left"] .fg { animation: mvPanL var(--dur, 10s) ease-in-out both; }
+.film-layer.on[data-move="drift-up"] .fg { animation: mvUp var(--dur, 10s) ease-in-out both; }
+.film-layer.on[data-move="drift-down"] .fg { animation: mvDown var(--dur, 10s) ease-in-out both; }
+@keyframes mvZoomInL { from { transform: scale(1) translate(0, 0); } to { transform: scale(1.16) translate(-3%, -2%); } }
+@keyframes mvZoomInR { from { transform: scale(1) translate(0, 0); } to { transform: scale(1.16) translate(3%, -2%); } }
+@keyframes mvZoomOut { from { transform: scale(1.2); } to { transform: scale(1.02); } }
+@keyframes mvPanR { from { transform: scale(1.12) translateX(-4%); } to { transform: scale(1.12) translateX(4%); } }
+@keyframes mvPanL { from { transform: scale(1.12) translateX(4%); } to { transform: scale(1.12) translateX(-4%); } }
+@keyframes mvUp { from { transform: scale(1.12) translateY(4%); } to { transform: scale(1.12) translateY(-4%); } }
+@keyframes mvDown { from { transform: scale(1.12) translateY(-4%); } to { transform: scale(1.12) translateY(4%); } }
+
+/* подпись к фото: слова поднимаются из размытия */
+.film-cap { position: absolute; left: 0; right: 0; bottom: calc(46px + env(safe-area-inset-bottom, 0px)); padding: 0 20px; text-align: center; font: italic 500 clamp(26px, 5.2vw, 46px)/1.15 var(--display); color: #f7ece2; text-shadow: 0 2px 22px rgba(0,0,0,.85); margin: 0; }
+.wd { display: inline-block; opacity: 0; }
+.film-layer.on .film-cap .wd, .film-lyric.in .wd { animation: wordIn .9s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes wordIn { from { opacity: 0; transform: translateY(14px); filter: blur(8px); } to { opacity: 1; transform: none; filter: none; } }
+.film-layer.leaving .film-cap { opacity: 0; transition: opacity .6s ease; }
+
+/* когда есть субтитры песни: они внизу крупно, подпись к фото — сверху маленькая */
+.film.has-lyrics .film-cap { top: calc(22px + env(safe-area-inset-top, 0px)); bottom: auto; font-size: clamp(18px, 3vw, 24px); color: #f0d59e; }
+.film-lyric { position: absolute; z-index: 3; left: 0; right: 0; bottom: calc(44px + env(safe-area-inset-bottom, 0px)); margin: 0; padding: 0 22px; text-align: center; pointer-events: none;
+  font: 600 clamp(22px, 4.6vw, 38px)/1.25 var(--body); color: #fff; letter-spacing: -.005em; text-shadow: 0 2px 4px rgba(0,0,0,.6), 0 4px 26px rgba(0,0,0,.8); text-wrap: balance; }
+
+/* плёночная атмосфера: тёплые блики, виньетка, зерно */
+.film-fx { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.film-fx::before { content: ""; position: absolute; inset: -20%; mix-blend-mode: screen; opacity: .5;
+  background: radial-gradient(40% 30% at 20% 30%, rgba(255,170,90,.35), transparent 70%), radial-gradient(35% 30% at 80% 70%, rgba(255,120,140,.28), transparent 70%);
+  animation: leak 14s ease-in-out infinite alternate; }
+@keyframes leak { from { transform: translate(-6%, -4%) rotate(0deg); opacity: .25; } 50% { opacity: .55; } to { transform: translate(6%, 4%) rotate(8deg); opacity: .3; } }
+.film-fx::after { content: ""; position: absolute; inset: 0;
+  background: radial-gradient(ellipse at 50% 45%, transparent 55%, rgba(0,0,0,.6) 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.08'/%3E%3C/svg%3E");
+  animation: grain .5s steps(3) infinite; }
+@keyframes grain { 33% { background-position: 0 0, 40px 20px; } 66% { background-position: 0 0, -30px 50px; } }
+
+/* открывающий титр */
+.film-title { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #000; color: #f7ece2; text-align: center; opacity: 0; pointer-events: none; }
+.film-title.show { animation: titleCard 5.2s ease both; }
+@keyframes titleCard { 0% { opacity: 1; } 70% { opacity: 1; } 100% { opacity: 0; } }
+.film-title .orn { color: #d6a95a; }
+.film-title .ft-eyebrow { margin: 0 0 6px; font: 600 12px var(--body); letter-spacing: .32em; text-transform: uppercase; color: #d6a95a; }
+.film-title h1 { color: #f7ece2; font-size: clamp(64px, 16vw, 130px); }
+.film-title .ft-sub { margin: 8px 0 0; font: italic 500 22px var(--display); color: #c9b3ad; letter-spacing: .06em; }
+.film-title.show .orn, .film-title.show .ft-eyebrow, .film-title.show h1, .film-title.show .ft-sub { animation: wordIn 1.4s cubic-bezier(.2,.7,.2,1) both; }
+.film-title.show .ft-eyebrow { animation-delay: .4s; }
+.film-title.show h1 { animation-delay: .8s; }
+.film-title.show .ft-sub { animation-delay: 1.4s; }
+.film-count { position: absolute; z-index: 3; left: max(16px, env(safe-area-inset-left, 0px)); top: calc(18px + env(safe-area-inset-top, 0px)); font: 600 12px var(--body); letter-spacing: .16em; color: rgba(255,255,255,.55); font-variant-numeric: tabular-nums; }
+.film.has-lyrics .film-count { display: none; }
+
+/* окно разметки субтитров */
+.lrc-box { width: min(520px, 100%); }
+.lrc-help { margin: 0 0 12px; font-size: 14px; color: #8a6b6b; line-height: 1.5; }
+#lrcText { width: 100%; font: 400 15px/1.5 var(--body); padding: 12px; border: 1.5px solid rgba(91,31,43,.15); border-radius: 12px; resize: vertical; outline: none; }
+#lrcText:focus { border-color: #b88a3e; }
+.lrc-row { margin: 12px 0; flex-wrap: nowrap; }
+.lrc-row .btn { flex: 1; width: auto; }
+.lrc-box .btn.line { background: transparent; color: #7e2235; border-color: rgba(126,34,53,.35); }
+.lrc-now { margin: 6px 0 2px; min-height: 26px; font: 600 20px/1.3 var(--body); color: #3b1e25; }
+.lrc-next { margin: 0; min-height: 20px; font-size: 14px; color: #8a6b6b; }
+.lrc-status { margin: 6px 0 12px; font-size: 13px; color: #b88a3e; font-variant-numeric: tabular-nums; }
 .film-bar { position: absolute; left: 0; right: 0; top: 0; height: 2px; background: rgba(255,255,255,.12); z-index: 3; }
 .film-bar i { display: block; height: 100%; width: 0; background: #f0d59e; }
 .film-close { position: absolute; z-index: 4; top: calc(12px + env(safe-area-inset-top, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); background: rgba(0,0,0,.35) !important; border-color: rgba(255,255,255,.2) !important; color: #fff !important; opacity: .75; box-shadow: none !important; }
