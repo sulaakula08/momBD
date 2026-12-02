@@ -544,6 +544,11 @@
     if (lyrics.length) {
       let li = -1;
       for (let k = 0; k < lyrics.length && lyrics[k].t <= t; k++) li = k;
+      // в проигрышах строку убираем: держим не дольше 6.5 с
+      if (li >= 0) {
+        const next = lyrics[li + 1] ? lyrics[li + 1].t : lyrics[li].t + 6.5;
+        if (t > lyrics[li].t + Math.min(next - lyrics[li].t, 6.5)) li = -1;
+      }
       if (li !== lyricI) showLyric(li);
     }
     requestAnimationFrame(filmTick);
