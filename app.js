@@ -534,9 +534,8 @@
       };
       voice.addEventListener("playing", () => { if (!raf) raf = requestAnimationFrame(sync); }, { once: true });
       voice.addEventListener("ended", () => { stopLullaby(3500); unduck(4000); reveal(1); });
-      // песня из плейлиста затихает полностью, вместо неё — тихая колыбельная под голос
+      // песня из плейлиста затихает полностью, пока звучит голос
       duck(0, 1500);
-      voice.addEventListener("playing", () => startLullaby(), { once: true });
       voice.play().catch(() => { unduck(); startTimer(); });
       setTimeout(() => { if (!raf && voice.paused) startTimer(); }, 3000); // запись не стартовала — печатаем сами
     } else startTimer();
