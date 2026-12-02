@@ -656,10 +656,55 @@
   filmAudio.addEventListener("ended", endFilm);
   $("#filmStart").addEventListener("click", startFilm);
   $("#filmCover").addEventListener("click", startFilm);
-  film.addEventListener("click", e => {
-    if (film.classList.contains("ending") || e.target.closest("button")) return;
+  // ---- панель управления: пауза, перемотка, скорость, скачать ----
+  const fcSeek = $("#fcSeek"), mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+  let ctrlTimer = 0, seeking = false;
+  function showCtrl() {
+    film.classList.add("ctrl-on");
+    clearTimeout(ctrlTimer);
+    ctrlTimer = setTimeout(() => { if (!seeking) film.classList.remove("ctrl-on"); }, 3200);
+  }
+  function togglePlayFilm() {
+    if (film.classList.contains("ending")) return;
     if (filmAudio.paused) { filmAudio.play().catch(() => {}); film.classList.remove("paused"); }
     else { filmAudio.pause(); film.classList.add("paused"); }
+    showCtrl();
+  }
+  const paintFilmCtrl = () => {
+    const d = filmAudio.duration || 0, t = filmAudio.currentTime;
+    if (!seeking && d) fcSeek.value = Math.round(t / d * 1000);
+    fcSeek.style.setProperty("--p", (fcSeek.value / 10) + "%");
+    $("#fcTime").textContent = mmss(t); $("#fcDur").textContent = mmss(d);
+  };
+  filmAudio.addEventListener("timeupdate", paintFilmCtrl);
+  filmAudio.addEventListener("loadedmetadata", paintFilmCtrl);
+  filmAudio.addEventListener("play", () => icon($("#fcPlay"), "pause"));
+  filmAudio.addEventListener("pause", () => icon($("#fcPlay"), "play"));
+  $("#fcPlay").addEventListener("click", togglePlayFilm);
+  fcSeek.addEventListener("input", () => {
+    seeking = true; showCtrl();
+    const d = filmAudio.duration || 0;
+    fcSeek.style.setProperty("--p", (fcSeek.value / 10) + "%");
+    $("#fcTime").textContent = mmss(fcSeek.value / 1000 * d);
+  });
+  fcSeek.addEventListener("change", () => {
+    const d = filmAudio.duration || 0;
+    filmAudio.currentTime = Math.min(d - 0.3, fcSeek.value / 1000 * d);
+    seeking = false; showCtrl();
+  });
+  const SPEEDS = [1, 1.25, 1.5];
+  $("#fcSpeed").addEventListener("click", () => {
+    const r = SPEEDS[(SPEEDS.indexOf(filmAudio.playbackRate) + 1) % SPEEDS.length] || 1;
+    filmAudio.playbackRate = r;
+    $("#fcSpeed").textContent = String(r).replace(".", ",") + "×";
+    showCtrl();
+  });
+  film.addEventListener("pointermove", e => { if (e.pointerType === "mouse") showCtrl(); });
+  film.addEventListener("click", e => {
+    if (film.classList.contains("ending") || e.target.closest("button, a, input, .film-ctrl")) return;
+    // первое касание показывает панель, следующее — пауза/продолжить
+    if (!film.classList.contains("ctrl-on")) { showCtrl(); return; }
+    togglePlayFilm();
   });
   $("#filmClose").addEventListener("click", closeFilm);
   $("#filmAgain").addEventListener("click", startFilm);
