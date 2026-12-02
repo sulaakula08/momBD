@@ -325,7 +325,7 @@ body.night .gmsg { color: var(--rose); }
 .q-text { font: italic 600 clamp(26px, 4vw, 32px)/1.2 var(--display); color: var(--accent); margin: 8px 0 20px; text-wrap: balance; }
 .q-opts { display: grid; gap: 8px; text-align: left; }
 .q-opt { display: flex; gap: 14px; align-items: center; font: 500 var(--s0) var(--body); color: var(--text); text-align: left; background: #fff; border: 1.5px solid var(--line); border-radius: 14px; padding: 14px 16px; cursor: pointer; transition: border-color .2s, background .2s, transform .15s; }
-.q-opt span { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--bg-2); font: italic 600 17px var(--display); color: var(--accent); }
+.q-opt span { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--bg-2); font: 700 13px var(--body); color: var(--accent); }
 .q-opt:hover:not(:disabled) { border-color: var(--gold); transform: translateX(2px); }
 .q-opt:disabled { cursor: default; }
 .q-opt.right { border-color: var(--good); background: rgba(63,125,85,.08); }

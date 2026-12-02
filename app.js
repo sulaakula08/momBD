@@ -418,7 +418,7 @@
       unlock("quiz", 800);
       return;
     }
-    const q = C.quiz[qi], letters = "абвгде";
+    const q = C.quiz[qi], letters = "ABCDEF";
     box.innerHTML = `<div class="q-card"><div class="q-num">Вопрос ${qi + 1} из ${C.quiz.length}</div>
       <p class="q-text">${q.q}</p><div class="q-opts">${q.options.map((o, i) => `<button class="q-opt" data-i="${i}"><span>${letters[i]}</span>${o}</button>`).join("")}</div>
       <p class="q-react" aria-live="polite"></p></div>`;
