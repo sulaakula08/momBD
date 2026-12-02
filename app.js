@@ -53,7 +53,7 @@
   }
 
   // фортепиано: несколько обертонов с быстрой атакой и мягким затуханием
-  function piano(f, t, dur, vol) {
+  function piano(f, t, dur, vol, dest) {
     const a = audio();
     const out = a.createGain(), lp = a.createBiquadFilter();
     lp.type = "lowpass"; lp.frequency.value = Math.min(5200, f * 7); lp.Q.value = 0.3;
@@ -67,7 +67,7 @@
       og.gain.value = g; o.connect(og).connect(lp);
       o.start(t); o.stop(t + dur + 0.1);
     });
-    lp.connect(out); out.connect(master); out.connect(reverb);
+    lp.connect(out); out.connect(dest || master); out.connect(dest ? dest.wet : reverb);
   }
   function puff() {
     const a = audio(), len = a.sampleRate * 0.3, buf = a.createBuffer(1, len, a.sampleRate), d = buf.getChannelData(0);
@@ -108,6 +108,44 @@
       else [1, 2].forEach(off => ch.forEach(n => piano(F(M[n]), at(b + off), 0.7, 0.045)));
     });
     piano(F(84), at(21) + 0.25, 3.5, 0.05); // искорка сверху на финальном аккорде
+  }
+
+  // Тихая колыбельная «Happy Birthday» под голос в письме: медленно, аккорды перебором,
+  // повторяется по кругу, пока не остановят; гасится плавно через свой регулятор громкости
+  let lull = null;
+  function startLullaby() {
+    if (lull) return;
+    const a = audio();
+    const bus = a.createGain(), wet = a.createGain(), rv = a.createConvolver(), rvg = a.createGain();
+    bus.gain.setValueAtTime(0, a.currentTime);
+    bus.gain.linearRampToValueAtTime(0.45, a.currentTime + 3);
+    bus.connect(master);
+    // своё эхо, которое идёт через тот же регулятор и гаснет вместе с мелодией
+    rv.buffer = reverb.buffer; rvg.gain.value = 0.45;
+    wet.connect(rv).connect(rvg).connect(bus);
+    bus.wet = wet;
+    lull = { bus, timer: 0, stopped: false };
+    const beat = 0.78, passLen = 25 * beat;
+    const pass = t0 => {
+      if (!lull || lull.stopped) return;
+      const at = b => t0 + (b + 1) * beat;
+      MELODY.forEach(([n, b, d]) => piano(F(M[n]), at(b), Math.max(1.8, d * beat * 2.6), 0.11, bus));
+      CHORDS.forEach(([b, bass, ch]) => {
+        piano(F(M[bass]), at(b), 2.6, 0.07, bus);
+        // перебор: аккорд по нотам на 2-й и 3-й доле
+        ch.forEach((n, k) => piano(F(M[n]), at(b + 1) + k * 0.13, 1.6, 0.03, bus));
+        ch.forEach((n, k) => piano(F(M[n]) * 2, at(b + 2) + k * 0.11, 1.4, 0.018, bus));
+      });
+      lull.timer = setTimeout(() => pass(t0 + passLen + beat * 2), (t0 + passLen - a.currentTime) * 1000);
+    };
+    pass(a.currentTime + 0.4);
+  }
+  function stopLullaby(ms = 3500) {
+    if (!lull) return;
+    const l = lull; lull = null; l.stopped = true; clearTimeout(l.timer);
+    const g = l.bus.gain, t = actx.currentTime;
+    g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0, t + ms / 1000);
+    setTimeout(() => l.bus.disconnect(), ms + 4000);
   }
 
   // =========================================================
@@ -495,8 +533,10 @@
         raf = requestAnimationFrame(sync);
       };
       voice.addEventListener("playing", () => { if (!raf) raf = requestAnimationFrame(sync); }, { once: true });
-      voice.addEventListener("ended", () => { unduck(2500); reveal(1); });
-      duck(0.18, 1200);
+      voice.addEventListener("ended", () => { stopLullaby(3500); unduck(4000); reveal(1); });
+      // песня из плейлиста затихает полностью, вместо неё — тихая колыбельная под голос
+      duck(0, 1500);
+      voice.addEventListener("playing", () => startLullaby(), { once: true });
       voice.play().catch(() => { unduck(); startTimer(); });
       setTimeout(() => { if (!raf && voice.paused) startTimer(); }, 3000); // запись не стартовала — печатаем сами
     } else startTimer();
