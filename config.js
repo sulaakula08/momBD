@@ -168,7 +168,7 @@ window.BD = {
   ],
 
   // Голос сына, который звучит, пока печатается письмо
-  letterVoice: "music/voice.mp3",
+  letterVoice: "music/voice.mp3?v=2",
 
   letter: `Мам,
 

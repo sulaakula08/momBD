@@ -424,6 +424,9 @@
       <p class="q-react" aria-live="polite"></p></div>`;
     const tries = ["Жоқ! Тағы ойлан", "Қате. Тағы бір рет", "Жоқ-жоқ, тағы", "Жақын емес. Тағы байқап көр"];
     let misses = 0;
+    // сколько правильных нужно найти (в вопросе может быть два верных ответа)
+    const need = Array.isArray(q.correct) ? q.correct.length : 1;
+    let found = 0;
     $$(".q-opt", box).forEach(b => b.addEventListener("click", () => {
       const i = +b.dataset.i, right = j => q.correct === "all" || [].concat(q.correct).includes(j), ok = right(i);
       const react = $(".q-react", box);
@@ -435,8 +438,13 @@
         react.textContent = tries[misses++ % tries.length];
         return;
       }
+      b.classList.add("right"); b.disabled = true;
+      if (++found < need) {
+        const [x, y] = centerOf(b); confetti(x, y, 30, .5);
+        react.textContent = "Дұрыс! Тағы бір дұрыс жауап бар, тап";
+        return;
+      }
       $$(".q-opt", box).forEach(x => (x.disabled = true));
-      b.classList.add("right");
       if (misses === 0) score++;
       const [x, y] = centerOf(b); confetti(x, y, 40, .6);
       react.textContent = q.yes;
@@ -455,29 +463,44 @@
     const box = $("#letter"), text = C.letter;
     const span = document.createElement("span"), caret = document.createElement("i");
     caret.className = "caret"; box.append(span, caret);
-    let i = 0, unit = 30;
     // паузы: перенос строки = 9 единиц, знак препинания = 5, буква = 1
     const weight = ch => ch === "\n" ? 9 : /[.,!?:]/.test(ch) ? 5 : 1;
-    const step = () => {
-      if (i >= text.length) return finishLetter();
-      const ch = text[i++];
-      span.textContent += ch;
-      typing = setTimeout(step, unit * weight(ch) * rand(.8, 1.2));
+    const cum = []; let acc = 0;
+    for (const ch of text) { acc += weight(ch); cum.push(acc); }
+    const total = acc;
+    let shown = 0, raf = 0;
+    const reveal = p => {
+      // сколько символов показать при доле прогресса p (0..1)
+      const goal = p * total;
+      let n = shown;
+      while (n < text.length && cum[n] <= goal) n++;
+      if (n !== shown) { shown = n; span.textContent = text.slice(0, n); }
+      if (shown >= text.length) finishLetter();
     };
-    // голос сына: письмо печатается в темпе записи, музыка затихает
-    const startTyping = () => { if (!typing) typing = setTimeout(step, 300); };
+    // без голоса — печать по таймеру за ~60 с
+    const startTimer = () => {
+      if (raf || typedAll) return;
+      const t0 = performance.now(), dur = 60000;
+      const loop = now => { reveal(Math.min(1, (now - t0) / dur)); if (!typedAll) raf = requestAnimationFrame(loop); };
+      raf = requestAnimationFrame(loop);
+    };
+    // с голосом — печать привязана ко времени записи и заканчивается к 88% её длины
     if (C.letterVoice) {
       voice = new Audio(C.letterVoice);
       voice.muted = muted;
-      const total = [...text].reduce((s, ch) => s + weight(ch), 0);
-      voice.addEventListener("loadedmetadata", () => { unit = Math.min(90, Math.max(15, voice.duration * 1000 * 0.95 / total)); }, { once: true });
-      voice.addEventListener("playing", startTyping, { once: true });
-      voice.addEventListener("ended", () => unduck(2500));
+      const sync = () => {
+        if (typedAll) return;
+        const d = voice.duration || 70;
+        reveal(Math.min(1, voice.currentTime / (d * 0.88)));
+        raf = requestAnimationFrame(sync);
+      };
+      voice.addEventListener("playing", () => { if (!raf) raf = requestAnimationFrame(sync); }, { once: true });
+      voice.addEventListener("ended", () => { unduck(2500); reveal(1); });
       duck(0.18, 1200);
-      voice.play().catch(() => { unduck(); startTyping(); });
-      setTimeout(startTyping, 2500); // если запись не стартовала — печатаем всё равно
-    } else startTyping();
-    $("#paper").addEventListener("click", () => { if (!typedAll) { clearTimeout(typing); span.textContent = text; finishLetter(); } });
+      voice.play().catch(() => { unduck(); startTimer(); });
+      setTimeout(() => { if (!raf && voice.paused) startTimer(); }, 3000); // запись не стартовала — печатаем сами
+    } else startTimer();
+    $("#paper").addEventListener("click", () => { if (!typedAll) { cancelAnimationFrame(raf); span.textContent = text; finishLetter(); } });
   };
   function finishLetter() {
     if (typedAll) return;

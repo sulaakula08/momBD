@@ -487,3 +487,7 @@ body.night .gmsg { color: var(--rose); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+/* иконка в кнопке — по размеру текста */
+.btn svg { width: 1.15em; height: 1.15em; flex: none; }
+/* шапка с полосой прогресса не наезжает на текст при прокрутке */
+.topbar { background: linear-gradient(var(--bg) 55%, transparent); }
